@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>🎴 Расклад Таро</title>
+  <!-- 🔑 Обязательный SDK для Mini App -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh; color: white;
+      padding: 16px;
+    }
+    .container { max-width: 800px; margin: 0 auto; }
+    .header { text-align: center; margin: 16px 0; }
+    .header h1 { font-size: 2em; margin-bottom: 4px; }
+    .header p { opacity: 0.9; }
+    .reading-info {
+      background: rgba(255,255,255,0.1); backdrop-filter: blur(8px);
+      border-radius: 16px; padding: 16px; margin: 16px 0;
+      border: 1px solid rgba(255,255,255,0.2);
+      text-align: center;
+    }
+    .cards-container {
+      display: flex; justify-content: center; gap: 16px;
+      flex-wrap: wrap; margin: 24px 0;
+    }
+    .card {
+      width: 100px; height: 150px; perspective: 1000px; cursor: pointer;
+    }
+    .card-inner {
+      width: 100%; height: 100%; position: relative;
+      transform-style: preserve-3d; transition: transform 0.6s ease;
+      border-radius: 12px; box-shadow: 0 6px 12px rgba(0,0,0,0.25);
+    }
+    .card.flipped .card-inner { transform: rotateY(180deg); }
+    .card-front, .card-back {
+      position: absolute; width: 100%; height: 100%;
+      backface-visibility: hidden; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px;
+    }
+    .card-back {
+      background: linear-gradient(45deg, #2c3e50, #4a235a);
+      border: 2px solid gold;
+    }
+    .card-back::before { content: '🎴'; font-size: 36px; }
+    .card-front {
+      background-size: cover; background-position: center;
+      transform: rotateY(180deg);
+    }
+    #magicText { font-style: italic; margin: 16px 0; min-height: 24px; color: #ffeb3b; }
+    #loading {
+      display: none; margin: 16px 0;
+      animation: pulse 2s infinite;
+    }
+    .result {
+      display: none; background: white; color: #333; border-radius: 16px;
+      padding: 20px; margin-top: 20px;
+      text-align: left;
+    }
+    .result h3 { color: #6a1b9a; margin-bottom: 12px; }
+    .result img {
+      width: 120px; height: 180px; border-radius: 8px;
+      object-fit: cover; margin: 12px 0;
+      border: 2px solid #6a1b9a;
+    }
+    .contact-button {
+      display: block; width: 100%; background: #6a1b9a; color: white;
+      border: none; padding: 14px; font-size: 1.1em; border-radius: 12px;
+      cursor: pointer; margin-top: 16px; text-decoration: none;
+      text-align: center;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+    @media (max-width: 500px) { .card { width: 80px; height: 120px; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>🎴 Магический расклад</h1>
+      <p id="readingDate">Загрузка...</p>
+      <p id="readingQuestion">Загрузка...</p>
+    </div>
+
+    <div class="reading-info">
+      <p>✨ Закройте глаза и почувствуйте, какая карта зовёт вас...</p>
+      <p>🎯 Выберите одну из трёх карт интуитивно</p>
+    </div>
+
+    <div class="cards-container" id="cardsContainer"></div>
+    <div id="magicText"></div>
+    <div id="loading">🌀 Карты открывают свои тайны...</div>
+
+    <div class="result" id="result"></div>
+  </div>
+
+  <script>
+    // ✅ ВАШ РАБОЧИЙ GAS URL — уже подставлен
+    const API_BASE = 'https://script.google.com/macros/s/AKfycbzv59FcNbtf2--lYHnXgIdScIsdDr_DLhyxZppqk-uAOuqyEDIUr---xndiTGEqQQ/exec';
+
+    let userId = 'anonymous';
+    let readingData = null;
+
+    function init() {
+      // Инициализация Telegram WebApp
+      if (window.Telegram?.WebApp) {
+        Telegram.WebApp.ready();
+        Telegram.WebApp.expand();
+        Telegram.WebApp.disableVerticalSwipes();
+        userId = Telegram.WebApp.initDataUnsafe?.user?.id || 'anonymous';
+      }
+      loadReading();
+    }
+
+    async function loadReading() {
+      try {
+        const res = await fetch(`${API_BASE}?action=get_reading`);
+        const data = await res.json();
+        if (data.success) {
+          readingData = data.reading;
+          document.getElementById('readingDate').textContent = '📅 ' + data.reading.date;
+          document.getElementById('readingQuestion').textContent = '❓ ' + data.reading.question;
+          createCards();
+        } else {
+          alert('❌ Не удалось загрузить расклад.');
+        }
+      } catch (e) {
+        console.error('loadReading error:', e);
+        alert('⚠️ Ошибка подключения к серверу.');
+      }
+    }
+
+    function createCards() {
+      const container = document.getElementById('cardsContainer');
+      container.innerHTML = '';
+      for (let i = 1; i <= 3; i++) {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.dataset.num = i;
+        card.innerHTML = `
+          <div class="card-inner">
+            <div class="card-back"></div>
+            <div class="card-front" id="front${i}"></div>
+          </div>
+        `;
+        card.onclick = () => selectCard(i);
+        container.appendChild(card);
+      }
+    }
+
+    async function selectCard(num) {
+      const cards = document.querySelectorAll('.card');
+      cards.forEach(c => c.style.pointerEvents = 'none');
+
+      const cardEl = document.querySelector(`.card[data-num="${num}"]`);
+      cardEl.classList.add('flipped');
+
+      document.getElementById('loading').style.display = 'block';
+      document.getElementById('magicText').textContent = '🌀 Карты шепчутся...';
+
+      await new Promise(r => setTimeout(r, 600));
+
+      // 70% случайная карта, 30% выбранная
+      const finalCard = Math.random() < 0.3 ? num : Math.floor(Math.random() * 3) + 1;
+
+      const logRes = await fetch(`${API_BASE}?action=select_card&user_id=${userId}&button=${num}&card=${finalCard}`);
+      const logData = await logRes.json();
+
+      if (logData.success) {
+        // Переворачиваем остальные карты
+        const cards = document.querySelectorAll('.card');
+        for (let card of cards) {
+          const n = parseInt(card.dataset.num);
+          if (n !== finalCard) {
+            const res = await fetch(`${API_BASE}?action=get_card&card=${n}`);
+            const d = await res.json();
+            if (d.success) {
+              card.querySelector('.card-front').style.backgroundImage = `url("${d.card.image}")`;
+            }
+            await new Promise(r => setTimeout(r, 400));
+            card.classList.add('flipped');
+          }
+        }
+
+        // Показ результата
+        document.getElementById('loading').style.display = 'none';
+
+        const phrases = [
+          `🎴 Карта "${logData.card.name}" вышла к вам сама`,
+          `🌀 Вселенная показала "${logData.card.name}"`,
+          `✨ "${logData.card.name}" откликнулась на ваш зов`,
+          `🃏 Судьба открывает "${logData.card.name}"`
+        ];
+        document.getElementById('magicText').textContent = phrases[Math.floor(Math.random() * phrases.length)];
+
+        setTimeout(() => {
+          const resultDiv = document.getElementById('result');
+          resultDiv.innerHTML = `
+            <h3>${logData.card.name}</h3>
+            ${logData.card.image ? `<img src="${logData.card.image}" alt="${logData.card.name}">` : ''}
+            <p><strong>📅 Период:</strong> ${readingData.date}</p>
+            <p><strong>💭 Вопрос:</strong> ${readingData.question}</p>
+            <p><strong>✨ Послание:</strong><br>${logData.card.description}</p>
+            <p><em>${logData.is_match ? '🎯 Вы точно почувствовали эту карту!' : '🔮 Карта выбрала вас сама!'}</em></p>
+            <a href="${readingData.payment_link}" class="contact-button" target="_blank">
+              🔮 Получить полное гадание
+            </a>
+          `;
+          resultDiv.style.display = 'block';
+        }, 1200);
+      } else {
+        alert('❌ Сервер не ответил. Попробуйте ещё раз.');
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
